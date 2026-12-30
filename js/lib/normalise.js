@@ -1,5 +1,5 @@
 // Turns raw Superset shapes into the dashboard's own records.
-import { addDays, diffDays, monday, weekday } from './dates.js';
+import { addDays, diffDays, monday } from './dates.js';
 import { DEFAULTS } from './settings.js';
 
 export const plainText = s => String(s ?? '').normalize('NFKC').trim();
@@ -30,32 +30,49 @@ export function sessionKind(title, program = '') {
   return /\brun\b|tempo|interval|threshold|shakeout|strides|\d\s?km\b/i.test(t) ? 'run' : 'gym';
 }
 
-// Superset gives day offsets and an assigned date, but no start date.
-// Order of trust: a start date set by the coach, dates in titles, then the assigned week.
+// Where each session falls. Clients are told to train on the day in the title, so the title decides.
+// Offsets are either real days from the start, or just the order within each week ("MON, TUES, THUR" as 7, 8, 9).
+function layout(workouts) {
+  const named = workouts.map(w => [w.day_offset, titleWeekday(w.name)]).filter(([, wd]) => wd !== null).sort((a, b) => a[0] - b[0]);
+  const anchors = new Set(named.map(([o, wd]) => (((wd - o) % 7) + 7) % 7));
+  if (anchors.size <= 1) return { slots: false, anchor: [...anchors][0] ?? 0 };
+  const ordered = named.every(([o, wd], i) => !i || Math.floor(o / 7) !== Math.floor(named[i - 1][0] / 7) || wd >= named[i - 1][1]);
+  return { slots: true, anchor: 0, problem: ordered ? null : 'The days in its titles are out of order' };
+}
+const week = offset => 7 * Math.floor(offset / 7);
+
+// Superset gives an assigned date but no start date.
+// Order of trust: dates in titles, then the assigned week.
 // The assigned week is only trusted for a sole block of its kind, or one that already has completions.
-export function resolvePrograms(programs, overrides = {}) {
+// A program with a problem still gets provisional dates, so its sessions can move once the coach sets the real start.
+export function resolvePrograms(programs) {
   const kindOfProgram = p => sessionKind(p.workouts[0]?.name ?? '', p.name);
   return programs.map(p => {
-    const kind = kindOfProgram(p);
-    const dated = p.workouts.map(w => [titleDate(w.name, p.assigned_on), w.day_offset]).filter(([d]) => d);
-    const starts = new Set(dated.map(([d, o]) => addDays(d, -o)));
-    let start = null, source = null, problem = null;
-    if (overrides[p.id]) [start, source] = [overrides[p.id], 'coach'];
+    const kind = kindOfProgram(p), { slots, anchor, problem: muddled } = layout(p.workouts);
+    const starts = new Set(p.workouts.map(w => [titleDate(w.name, p.assigned_on), w.day_offset]).filter(([d]) => d)
+      .map(([d, o]) => (slots ? addDays(monday(d), -week(o)) : addDays(d, -o))));
+    let start = addDays(monday(p.assigned_on), anchor), source = 'assigned week', problem = muddled ?? null;
+    if (problem) { /* no date is safe to use */ }
     else if (starts.size === 1) [start, source] = [[...starts][0], 'titles'];
     else if (starts.size > 1) problem = 'The dates in its titles disagree';
     else {
       const rivals = programs.filter(q => q !== p && kindOfProgram(q) === kind && monday(q.assigned_on) === monday(p.assigned_on));
       const started = p.workouts.some(w => w.completions?.length);
       if (rivals.length && !started) problem = 'Start date needed: other blocks were assigned the same week';
-      else [start, source] = [monday(p.assigned_on), 'assigned week'];
     }
-    const sessions = start ? p.workouts.map(w => ({
-      id: w.id, title: plainText(w.name), date: addDays(start, w.day_offset), kind: sessionKind(w.name, p.name),
-    })) : [];
-    const wrong = sessions.filter(s => s.kind !== 'onboarding' && titleWeekday(s.title) !== null && titleWeekday(s.title) !== weekday(s.date)).length;
-    if (wrong) problem = `${wrong} of ${sessions.length} sessions fall on a different weekday to their title`;
+    const sessions = p.workouts.map(w => {
+      const wd = titleWeekday(w.name);
+      return { id: w.id, title: plainText(w.name), kind: sessionKind(w.name, p.name),
+        date: slots && wd !== null ? addDays(monday(start), week(w.day_offset) + wd) : addDays(start, w.day_offset) };
+    });
     return { id: p.id, name: plainText(p.name), kind, assigned_on: p.assigned_on, start_on: start, start_source: source, problem, sessions };
   });
+}
+
+// Moves a program to the start date the coach set. Sessions named after a weekday keep it, so they move by whole weeks.
+export function moveSessions(sessions, from, to) {
+  const shift = sessions.some(s => titleWeekday(s.title) !== null) ? diffDays(monday(from), monday(to)) : diffDays(from, to);
+  return shift ? sessions.map(s => ({ ...s, date: addDays(s.date, shift) })) : sessions;
 }
 
 export function toKg(text) {
@@ -69,6 +86,9 @@ export function parseAmount(text) {
   const m = String(text ?? '').trim().match(/^(\d+(?:\.\d+)?)\s*(m|km|s|min)?$/i);
   return m ? { value: +m[1], unit: (m[2] || 'reps').toLowerCase() } : null;
 }
+
+// Some prescriptions give every set its own weight.
+export const plannedKg = (p, i) => (p?.weights_kg ? p.weights_kg[i] : p?.weight_kg) ?? null;
 
 export function comparedToPlan(prescribedKg, actualKg, s = DEFAULTS) {
   if (prescribedKg == null || actualKg == null) return null;
@@ -109,7 +129,7 @@ export function mergeRecovery(rows) {
     if (!cur) { byDay.set(key, { ...r }); continue; }
     for (const f of ['sleep_h', 'resting_hr', 'hrv', 'active_kcal']) if (cur[f] == null && r[f] != null) cur[f] = r[f];
     if (r.steps != null && cur.steps != null && r.steps !== cur.steps) cur.steps_other = Math.min(cur.steps, r.steps);
-    if (r.steps != null) cur.steps = Math.max(cur.steps ?? 0, r.steps);
+    if (r.steps != null && r.steps > (cur.steps ?? -1)) [cur.steps, cur.steps_source] = [r.steps, r.source];
   }
   return [...byDay.values()];
 }

@@ -16,7 +16,9 @@ export function clientContext(db, id, settings = DEFAULTS, today) {
   const good = new Set(programs.filter(p => !p.problem).map(p => p.id));
   const done = by(db.done, id).map(d => ({ ...d, date: trainingDate(d.completed_at, settings.rollover_hour) }));
   const activities = dedupeActivities(by(db.activities, id));
-  const planned = by(db.planned, id).filter(p => p.kind !== 'onboarding' && good.has(p.program_id) && p.date >= (client.joined_on ?? p.date));
+  // Nothing is due before the client joined or was given the program, unless they did it anyway.
+  const given = new Map(programs.map(p => [p.id, maxDate(client.joined_on ?? '', p.assigned_on ?? '')])), ticked = new Set(done.map(d => d.planned_id));
+  const planned = by(db.planned, id).filter(p => p.kind !== 'onboarding' && good.has(p.program_id) && (p.date >= given.get(p.program_id) || ticked.has(p.id)));
   const ctx = {
     client, opts, settings, today, programs,
     done: done.filter(d => d.kind !== 'onboarding'),
@@ -99,7 +101,8 @@ export function habitAdherence(ctx, from, to, { skipProtein = false, only } = {}
   const habits = only ? [only] : ctx.habits.filter(h => !(skipProtein && isProtein(h)));
   for (const h of habits) {
     const log = new Map(ctx.habitDays.filter(d => d.habit_id === h.id).map(d => [d.date, d]));
-    const span = days(maxDate(from, h.start_on), end);
+    const stop = h.end_on ? minDate(end, addDays(h.end_on, -1)) : end; // removed in Superset
+    const span = days(maxDate(from, h.start_on), stop);
     if (h.times_per_week) {
       for (const sunday of span.filter(d => weekday(d) === 6)) {
         const week = days(maxDate(addDays(sunday, -6), h.start_on), sunday).map(d => habitMet(h, log.get(d)));
@@ -268,7 +271,7 @@ export const fmtPace = p => { if (p == null) return '–'; const s = Math.round(
 // ---- Recovery
 export function recoverySeries(ctx, field) {
   return ctx.recovery.filter(r => r[field] != null && (field !== 'sleep_h' || r.sleep_h >= ctx.settings.min_sleep_record))
-    .map(r => ({ date: r.date, value: r[field], source: r.source, other: field === 'steps' ? r.steps_other : undefined }));
+    .map(r => ({ date: r.date, value: r[field], source: (field === 'steps' && r.steps_source) || r.source, other: field === 'steps' ? r.steps_other : undefined }));
 }
 // Last 7 full days against the 28 before them.
 export function againstBaseline(points, today, need = 14) {

@@ -35,7 +35,7 @@ export async function load(preview = 'normal') {
     nutrition: combine(db.nutrition, mine.nutrition, mine.prefer, 'nutrition'),
     nutritionWeeks: mine.nutritionWeeks,
     targets: [...db.targets, ...mine.targets],
-    programs: withStarts(db.programs, clientSettings),
+    ...withStarts(db.programs, db.planned, clientSettings),
     notes: mine.notes, actions: mine.actions, flagActions: mine.flagActions, confirms: mine.confirms, reviews: mine.reviews, prefer: mine.prefer,
     settings: { ...DEFAULTS, ...mine.settings },
   };

@@ -104,7 +104,7 @@ function gridCard(app) {
 
 export function appIcons(ctx) {
   return h('div', { class: 'apps' }, ctx.connections.map(k => {
-    const old = k.last_data_on && diffDays(k.last_data_on, ctx.today) >= ctx.settings.stale_source_days;
+    const old = k.status === 'connected' && k.last_data_on && diffDays(k.last_data_on, ctx.today) >= ctx.settings.stale_source_days;
     return h('span', { class: `app ${old ? 'old' : ''}`, tabindex: 0, role: 'img', 'aria-label': `${k.label}, last data ${fmt(k.last_data_on)}`, 'data-tip': `${SOURCE[k.source]}\n${k.last_data_on ? `Last data ${fmt(k.last_data_on)}${old ? ', looks stopped' : ''}` : 'No data shared'}` }, LETTER[k.source]);
   }));
 }
@@ -117,7 +117,7 @@ function clientCard(app, c) {
   const spark = app.weeks(c.id).slice(-5, -1).map(w => w.score);
   const lines = [['Last trained', last ? ago(last, ctx.today) : 'No data'], ['Readiness', ready ? `${ready.score}/5, ${fmt(ready.date)}` : 'No data'], opt.event_on && opt.event_on >= ctx.today && ['Next event', `${opt.event_name}, ${diffDays(ctx.today, opt.event_on)} days`]].filter(Boolean);
   return h('a', { class: 'card cc', href: `#/client/${c.id}` }, head,
-    h('div', { class: 'stack-s' }, h('p', { class: 'goal' }, opt.goal ?? 'No goal set'), h('p', { class: 'small muted' }, block ? `${block.name}, week ${block.week} of ${block.weeks}` : 'No current block')),
+    h('div', { class: 'stack-s' }, h('p', { class: 'goal' }, opt.goal ?? c.goal_text ?? 'No goal set'), h('p', { class: 'small muted' }, block ? `${block.name}, week ${block.week} of ${block.weeks}` : 'No current block')),
     h('div', { class: 'row between' },
       o.score == null ? h('span', { class: 'score words' }, o.baseline ? `Building baseline, day ${o.history} of ${ctx.settings.baseline_days}` : 'No adherence data')
         : h('div', { class: 'row' }, h('span', { class: 'score num' }, pctText(o.score)), h('div', { class: 'stack-s' }, h('div', null, bandChip(M.band(o.score, ctx.settings))), h('span', { class: 'small muted' }, coverageLabel(o)))),

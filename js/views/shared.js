@@ -1,6 +1,6 @@
 import { addDays, ago, diffDays, fmt, fmtDay, fmtTime, monday } from '../lib/dates.js';
 import * as M from '../lib/metrics.js';
-import { activityKind, comparedToPlan } from '../lib/normalise.js';
+import { activityKind, comparedToPlan, plannedKg } from '../lib/normalise.js';
 import { inRange, parseRows } from '../lib/paste.js';
 import { SOURCE, btn, chip, field, h, icon, modal, segment, select, table, toast } from '../ui.js';
 
@@ -26,8 +26,8 @@ export const STATUS = {
   late: ['Done in a later week', 'cross'], today: ['Due today', 'clock'], upcoming: ['Upcoming', 'dash'], extra: ['Extra', 'plus'],
 };
 
-const target = p => [p?.sets && `${p.sets} ×`, p?.reps, p?.weight_kg != null && `at ${n1(p.weight_kg)} kg`].filter(Boolean).join(' ') || '–';
-const amount = x => (x.unit === 'm' ? `${n1(x.reps / 1000)} km` : x.unit === 'reps' ? `${x.reps} reps` : `${x.reps} ${x.unit}`);
+const target = p => [p?.sets && `${p.sets} ×`, p?.reps, p?.weights_kg ? `at ${p.weights_kg.map(n1).join(', ')} kg` : p?.weight_kg != null && `at ${n1(p.weight_kg)} kg`].filter(Boolean).join(' ') || '–';
+const amount = x => (x.unit === 'm' && x.reps >= 1000 ? `${n1(x.reps / 1000)} km` : x.unit === 'reps' ? `${x.reps} reps` : `${x.reps} ${x.unit}`);
 
 export function sessionDialog(app, ctx, ses) {
   const { done: d, activity: a } = ses;
@@ -44,7 +44,7 @@ export function sessionDialog(app, ctx, ses) {
     d && (d.exercises.some(e => e.performed.length) ? table(['Exercise', 'Prescribed', 'Performed'], d.exercises.filter(e => e.performed.length).map(e => [
       h('div', null, e.name, e.group !== 'main' && h('div', { class: 'small muted' }, e.group === 'warmup' ? 'Warm-up' : 'Cool-down'), e.comment && h('div', { class: 'quote' }, e.comment)),
       target(e.prescribed),
-      h('ol', null, e.performed.map(x => { const c = comparedToPlan(e.prescribed?.weight_kg, x.weight_kg, ctx.settings); return h('li', { class: 'num' }, x.weight_kg != null ? `${n1(x.weight_kg)} kg × ${x.reps}` : amount(x), c && c !== 'on' && h('span', { class: 'small muted' }, ` ${c} plan`)); })),
+      h('ol', null, e.performed.map((x, i) => { const c = comparedToPlan(plannedKg(e.prescribed, i), x.weight_kg, ctx.settings); return h('li', { class: 'num' }, x.weight_kg != null ? `${n1(x.weight_kg)} kg${x.reps == null ? '' : ` × ${x.unit === 'reps' ? x.reps : amount(x)}`}` : amount(x), c && c !== 'on' && h('span', { class: 'small muted' }, ` ${c} plan`)); })),
     ])) : h('p', { class: 'muted' }, 'Ticked off with no sets logged.')),
     !d && !a && h('p', { class: 'serif' }, ses.status === 'missed' ? 'Nothing was logged for this session.' : 'Nothing logged yet.'));
 }

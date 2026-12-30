@@ -123,7 +123,7 @@ test('disagreeing steps keep the higher reading and remember the other', () => {
   const [r] = N.mergeRecovery([{ client_id: id, date: today, steps: 3657, source: 'garmin' }, { client_id: id, date: today, steps: 10784, source: 'apple_health' }]);
   assert.deepEqual([r.steps, r.steps_other], [10784, 3657]);
 });
-test('program dates: titles, rival blocks and weekday mismatches', () => {
+test('program dates: titles, rival blocks and mid-week starts', () => {
   const wk = (n, o, c) => ({ id: n + o, name: n, day_offset: o, completions: c });
   const [a, b, d, e] = N.resolvePrograms([
     { id: 1, name: 'GYM NOW', assigned_on: '2026-12-23', workouts: [wk('𝗦𝗔𝗧 - A', 5, ['2026-12-26'])] },
@@ -132,9 +132,16 @@ test('program dates: titles, rival blocks and weekday mismatches', () => {
     { id: 4, name: 'Hybrid', assigned_on: '2026-11-03', workouts: [wk('𝗦𝗔𝗧 - Hyrox', 2)] },
   ]);
   assert.equal(a.start_on, '2026-12-21'); assert.equal(a.problem, null);
-  assert.equal(b.start_on, null); assert.match(b.problem, /Start date needed/);
+  assert.match(b.problem, /Start date needed/);
   assert.equal(d.start_on, '2027-01-04'); assert.equal(d.start_source, 'titles');
-  assert.match(e.problem, /different weekday/);
+  assert.equal(e.start_on, '2026-11-05'); assert.equal(e.sessions[0].date, '2026-11-07');
+});
+test('the day in the title decides the date when offsets are only an order', () => {
+  const wk = (name, day_offset) => ({ id: name + day_offset, name, day_offset });
+  const [p] = N.resolvePrograms([{ id: 1, name: 'Hybrid', assigned_on: '2026-12-22', workouts: [wk('WED - A', 0), wk('THUR - B', 1), wk('SAT - C', 2), wk('START HERE - Rules', 4), wk('MON - A', 7), wk('TUES - B', 8), wk('SAT - Race', 9)] }]);
+  assert.deepEqual(p.sessions.filter(s => s.kind !== 'onboarding').map(s => s.date), ['2026-12-23', '2026-12-24', '2026-12-26', '2026-12-28', '2026-12-29', '2027-01-02']);
+  const [q] = N.resolvePrograms([{ id: 2, name: 'Muddled', assigned_on: '2026-12-22', workouts: [wk('SAT - A', 0), wk('MON - B', 1), wk('TUES - C', 3)] }]);
+  assert.match(q.problem, /out of order/);
 });
 test('programs with a date problem stay out of adherence', () => {
   const c = ctx({ programs: [{ id: 'p', client_id: id, name: 'B', kind: 'gym', problem: 'x', assigned_on: '2026-07-01' }], planned: [plan('a', '2026-07-13')] });

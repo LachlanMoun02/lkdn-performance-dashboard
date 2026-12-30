@@ -15,7 +15,7 @@ export function clientPage(app, [id, tab = 'summary']) {
   return h('div', { class: 'stack' },
     h('div', null, h('a', { class: 'btn quiet', href: '#/overview' }, icon('back'), 'All clients')),
     h('header', { class: 'row between' }, h('div', { class: 'stack-s' }, h('div', { class: 'row' }, h('h1', null, c.name), chip(c.status === 'invited' ? 'Invited' : c.status === 'manual' ? 'Manual' : c.is_self ? 'You, left out of totals' : 'Active'), o.type && chip(o.type), (o.tags ?? []).map(t => chip(t))),
-      h('p', { class: 'serif' }, o.goal ?? 'No goal set'),
+      h('p', { class: 'serif' }, o.goal ?? c.goal_text ?? 'No goal set'),
       h('p', { class: 'muted' }, [block ? `${block.name}, week ${block.week} of ${block.weeks}` : 'No current block', o.event_on && o.event_on >= ctx.today && `${o.event_name || 'Event'} on ${fmt(o.event_on)}, ${diffDays(ctx.today, o.event_on)} days away`].filter(Boolean).join('. '))),
       h('div', { class: 'row' }, c.superset_url && h('a', { class: 'btn', href: c.superset_url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in Superset'), btn('Quick add', () => quickAdd(app, id), { kind: 'primary', ic: 'plus' }))),
     c.injury && h('section', { class: 'pin' }, h('h2', null, 'Injuries and limits'), h('p', null, c.injury)),

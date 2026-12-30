@@ -32,7 +32,7 @@ function details(app) {
     }
     patch.goal_unit = patch.goal_metric === 'weight' || patch.goal_metric?.startsWith('lift:') ? 'kg' : null;
     patch.starts = { ...o.starts };
-    for (const [id, el] of Object.entries(starts)) { const p = programs.find(x => x.id === id); if (el.value && el.value !== p.start_on) patch.starts[id] = el.value; }
+    for (const [id, el] of Object.entries(starts)) { const p = programs.find(x => x.id === id); if (el.value && (p.problem || el.value !== p.start_on)) patch.starts[id] = el.value; }
     app.save(st => st.patchClient(who, patch), 'Client details saved');
   };
   return card('Client details', 'Superset doesn’t supply these, so you keep them here. The nightly refresh never changes them.', h('form', { class: 'stack', onsubmit: e => { e.preventDefault(); save(); } },
@@ -42,7 +42,7 @@ function details(app) {
     h('div', { class: 'form' }, text('event_name', 'Next event'), text('event_on', 'Event date', 'date')),
     h('label', { class: 'row', style: { 'min-height': '44px' } }, logs, 'Meant to log food'),
     programs.length > 0 && h('div', { class: 'stack-s' }, h('h3', null, 'Program start dates'), h('p', { class: 'small muted' }, 'Superset gives the date a program was assigned, not when it starts. Correct any that look wrong.'),
-      h('div', { class: 'form' }, programs.map(p => field(`${p.name}${p.problem ? ' (needed)' : ''}`, starts[p.id] = h('input', { type: 'date', value: p.start_on ?? '' }))))),
+      h('div', { class: 'form' }, programs.map(p => field(`${p.name}${p.problem ? ' (needed)' : ''}`, starts[p.id] = h('input', { type: 'date', value: p.problem ? '' : p.start_on ?? '' }))))),
     h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, 'Save details'), btn('Delete all data for this client', () => remove(app, who), { kind: 'danger' }))));
 }
 

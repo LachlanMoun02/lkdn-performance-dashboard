@@ -6,6 +6,10 @@ const RANK = { red: 0, amber: 1, info: 2 };
 const PAIN = /\b(pain\w*|injur\w*|tweak\w*|sharp|niggl\w*|hurt\w*|strain\w*|twing\w*|numb\w*|tingl\w*|sore (?:knee|hip|ankle|shoulder|elbow|wrist|back|neck|joint|achilles)s?|(?:knee|hip|ankle|shoulder|elbow|wrist|back|neck|achilles) (?:is |was |feels |felt )?(?:\w+ ){0,3}(?:sore|ach\w*))\b/i;
 export const mentionsPain = text => PAIN.test(String(text ?? '').replace(/\b(no|zero|without( any)?)\s+(more\s+)?(pain|injur\w*|niggles?)\b|\bpain[- ]?free\b/gi, ''));
 
+// A pain question counts on any answer except a clear no: "Mild, trained as normal" has no pain word in it.
+const ASKS = /\b(pain|niggles?|injur\w*)\b/i, CLEAR_NO = /^\s*(?:(?:no|none|nope|nil|nothing|never|n\/?a|zero|0)(?![\w/.])|[-–]*\s*$)/i;
+const answeredPain = a => { const t = String(a.answer ?? ''); return mentionsPain(t) || (ASKS.test(a.question) && !CLEAR_NO.test(t)); };
+
 export function clientFlags(ctx) {
   const { today, settings: s, client, opts } = ctx;
   if (client.status === 'invited') return [];
@@ -16,15 +20,16 @@ export function clientFlags(ctx) {
 
   const comments = [
     ...ctx.done.flatMap(d => [[d.comment, d.date, d.title], ...(d.exercises ?? []).map(e => [e.comment, d.date, e.name])]),
-    ...ctx.checkins.flatMap(c => (c.answers ?? []).map(a => [a.answer, c.submitted_on, a.question])),
-  ].filter(([t, d]) => t && d && d > addDays(today, -14) && mentionsPain(t)).sort((a, b) => (a[1] < b[1] ? 1 : -1));
+    ...ctx.checkins.map(c => [(c.answers ?? []).filter(answeredPain).map(a => a.answer).join('. '), c.submitted_on, 'Check-in', true]),
+  ].filter(([t, d, , asked]) => t && d && d > addDays(today, -14) && (asked || mentionsPain(t))).sort((a, b) => (a[1] < b[1] ? 1 : -1));
   if (comments[0]) add('pain', 'red', 'Pain or injury mentioned', `${comments[0][2]}, ${fmt(comments[0][1])}`, comments[0][1], comments[0][0] + comments[0][1], { quote: comments[0][0] });
 
-  const lastSeen = [M.lastTrained(ctx), ctx.readiness.at(-1)?.date, ctx.nutrition.at(-1)?.date, ...ctx.habitDays.filter(d => d.logged_by !== 'device').map(d => d.date)].filter(Boolean).sort().at(-1);
-  const sinceSeen = lastSeen ? diffDays(lastSeen, today) : null;
-  const dueSince = lastSeen ? ctx.sessions.filter(x => x.date > lastSeen && x.date < today).length : 0;
+  const lastSeen = [M.lastTrained(ctx), ctx.readiness.at(-1)?.date, ctx.nutrition.at(-1)?.date, ...ctx.habitDays.filter(d => d.logged_by !== 'device').map(d => d.date)].filter(d => d && d >= (client.joined_on ?? d)).sort().at(-1);
+  const since = lastSeen ?? client.joined_on; // someone who has never logged anything counts from the day they joined
+  const sinceSeen = since ? diffDays(since, today) : null;
+  const dueSince = since ? ctx.sessions.filter(x => (lastSeen ? x.date > since : x.date >= since) && x.date < today).length : 0;
   const quiet = sinceSeen >= s.quiet_days && dueSince > 0;
-  if (quiet) add('quiet', 'red', 'Gone quiet', `Nothing logged for ${sinceSeen} days, ${dueSince} session${dueSince > 1 ? 's' : ''} due since`, lastSeen);
+  if (quiet) add('quiet', 'red', 'Gone quiet', `Nothing logged ${lastSeen ? `for ${sinceSeen} days` : `since joining on ${fmt(since)}`}, ${dueSince} session${dueSince > 1 ? 's' : ''} due since`, since);
 
   const now = M.last7(ctx), usual = M.fourWeekAverage(ctx);
   if (!quiet && now.score != null && usual != null && usual - now.score >= s.drop_points)

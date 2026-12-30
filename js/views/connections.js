@@ -23,8 +23,8 @@ export function connections(app) {
   const today = app.db.today, stale = app.db.settings.stale_source_days;
   const cell = (c, key) => {
     const k = app.ctx(c.id).connections.find(x => x.source === key);
-    const old = k?.last_data_on && diffDays(k.last_data_on, today) >= stale;
-    const state = !k ? chip('No data seen') : k.status === 'not_connected' ? chip('Not connected') : !k.last_data_on || k.status === 'not_shared' ? chip('Not shared') : old ? chip('Stopped', 'amber', 'clock') : chip('Connected', 'green', 'check');
+    const old = k?.status === 'connected' && k.last_data_on && diffDays(k.last_data_on, today) >= stale;
+    const state = !k ? chip('No data seen') : k.status === 'not_connected' ? chip('Not connected') : !k.last_data_on || k.status === 'not_shared' ? chip('Not shared') : k.status === 'workouts_only' ? chip('Workouts only', 'green', 'check') : old ? chip('Stopped', 'amber', 'clock') : chip('Connected', 'green', 'check');
     return h('div', { class: 'stack-s' }, h('div', null, state), k?.last_data_on && h('span', { class: 'small muted' }, `Last data ${fmt(k.last_data_on)}`), (!k?.last_data_on || old) && c.status === 'active' && h('div', null, btn('Setup message', () => setup(c.name, key), { 'aria-label': `Setup message for ${c.name}, ${SOURCE[key]}` })));
   };
   const own = c => (c.status === 'manual' ? chip('Manual') : c.status === 'invited' ? chip('Invited', 'amber', 'clock') : chip('Connected', 'green', 'check'));

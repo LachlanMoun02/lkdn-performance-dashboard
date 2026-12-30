@@ -64,7 +64,7 @@ export async function load() {
   const mine = x => x.source === 'coach', prefs = pairs(prefer);
   return {
     ...db, today, clientSettings, clients: clients.filter(c => c.status !== 'archived'),
-    programs: withStarts(db.programs, clientSettings),
+    ...withStarts(db.programs, db.planned, clientSettings),
     body: combine(body.filter(x => !mine(x)), body.filter(mine), prefs, 'body'),
     nutrition: combine(nutrition.filter(x => !mine(x)), nutrition.filter(mine), prefs, 'nutrition'),
     nutritionWeeks, targets, notes, actions, prefer: prefs,
