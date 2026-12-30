@@ -148,13 +148,18 @@ dialog::backdrop{background:rgba(20,22,25,.4)}
 .dlg{padding:20px;display:grid;gap:16px}.dlg>header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .dlg h2{font:800 26px/1.1 var(--display)}
 
+@media(max-width:1239px){
+  main{padding:24px 20px 64px}
+  .att{grid-template-columns:minmax(0,1fr)}.att .acts{justify-content:flex-start}
+  .filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 @media(max-width:899px){
   .shell{display:block}
   .side{position:fixed;z-index:20;inset:auto 0 0 0;height:auto;flex-direction:row;padding:4px 4px calc(4px + env(safe-area-inset-bottom));border-right:0;border-top:1px solid var(--line)}
   .side .brand,.side .foot{display:none}.nav{display:flex;width:100%}.nav a{flex:1;flex-direction:column;gap:2px;justify-content:center;font-size:11px;padding:4px 0;min-height:52px}
   main{padding:16px 12px 96px;gap:14px}h1{font-size:30px}.card{padding:14px}
   .kpis{grid-template-columns:repeat(6,minmax(0,1fr));padding:0}.kpi{grid-column:span 2;padding:12px;border-left:0;border-top:1px solid var(--line-soft)}.kpi:nth-child(-n+2){grid-column:span 3;border-top:0}.kpi b{font-size:32px}.kpi span{font-size:12px}
-  .att{grid-template-columns:minmax(0,1fr)}.att .acts{justify-content:flex-start}.att .acts .btn{flex:1 1 40%}
+  .att .acts .btn{flex:1 1 40%}
   .filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>:first-child,.filters>:last-child{grid-column:1/-1}
   .two,.three{grid-template-columns:minmax(0,1fr)}
   .cal{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.cal .wk,.cal .hd:first-child{display:none}.cal .day{min-height:66px;padding:2px}.cal{margin:0 -8px;gap:2px}.cal .day{padding:0}.cal .dn{text-align:center;padding:2px 0 0}.ses{justify-content:center;padding:4px;min-height:44px;align-items:center}.ses span{display:none}
