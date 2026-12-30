@@ -66,7 +66,7 @@ export function startTips() {
 export function toast(text) {
   document.getElementById('toast')?.remove();
   const t = h('div', { id: 'toast', role: 'status' }, text);
-  document.body.append(t);
+  (document.querySelector('dialog[open]') ?? document.body).append(t); // an open dialog covers everything else
   setTimeout(() => t.remove(), 2600);
 }
 export function modal(title, ...kids) {

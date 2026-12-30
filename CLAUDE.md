@@ -18,7 +18,11 @@ Static site, no framework, no build step. Google Fonts is the only outside asset
 
 - `js/lib/` pure functions shared by the browser and the nightly job. No DOM, no network.
   - `dates.js` Sydney dates. `normalise.js` cleans Superset data. `metrics.js` scores. `flags.js` flags and wins. `settings.js` thresholds.
-- `js/data/store.js` the only place that loads and saves. Phase 1 uses `demo.js` and browser storage; Phase 2 swaps in Supabase.
+- `js/data/live-store.js` the only place that talks to Supabase: sign-in, loading, saving. `js/data/demo-store.js` has the same functions over fake clients and opens with `?demo` in the address. Change both together.
+- `js/config.js` the project URL and publishable key. Both are public by design. No other key belongs in this repo.
+- `js/vendor/` the Supabase library, pinned and stored here so nothing loads from a CDN.
+- `supabase/setup.sql` every table and security rule. Safe to run again. Access needs the coach's own login **and** two-factor (`aal2`).
+- Synced rows and coach rows share `body_metrics`, `nutrition_days` and `nutrition_targets`, told apart by `source`. The browser can only write `source = 'coach'`.
 - `js/ui.js`, `js/charts.js`, `js/views/` the interface.
 - `ops/` nightly job instructions (Phase 4).
 

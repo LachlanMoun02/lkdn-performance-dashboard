@@ -25,18 +25,18 @@ export function review(app) {
   const text = () => [`${c.name}, 7 days to ${fmt(addDays(today, -1))}`, `Adherence: ${o.score == null ? (o.baseline ? 'building baseline' : 'no data') : `${pctText(o.score)} (${coverageLabel(o).toLowerCase()})`}`,
     '', ...whatChanged(app, ctx).map(x => `- ${x}`), ...(slipped.length ? ['', 'Slipped:', ...slipped.map(s => `- ${s.title}, ${fmtDay(s.date)}`)] : []),
     ...(flags.length ? ['', 'To check:', ...flags.map(f => `- ${f.title}: ${f.evidence}`)] : []), ...(d.note.trim() ? ['', `Notes: ${d.note.trim()}`] : []), ...(d.action.trim() ? ['', `Next: ${d.action.trim()} by ${fmt(d.due)}`] : [])].join('\n');
-  const finish = () => {
+  const finish = async () => {
     if (d.action.trim() && !d.due) return toast('Give the next action a due date');
-    const row = { ...d };
-    delete drafts[c.id];
-    const next = list.find((x, n) => n > i && !done(x)) ?? list.find(x => x.id !== c.id && !done(x));
-    if (next) at = next.id;
-    toast(next ? `${c.name} reviewed` : 'Everyone is reviewed this week');
-    app.save(async st => {
+    const row = { ...d }, next = list.find((x, n) => n > i && !done(x)) ?? list.find(x => x.id !== c.id && !done(x));
+    const ok = await app.save(async st => {
       if (row.note.trim()) await st.addRow('notes', { client_id: c.id, date: today, text: row.note.trim() });
       if (row.action.trim()) await st.addRow('actions', { client_id: c.id, text: row.action.trim(), due_on: row.due, done: false });
       await st.setKey('reviews', c.id, { week, on: today });
-    });
+    }, next ? `${c.name} reviewed` : 'Everyone is reviewed this week');
+    if (!ok) return;
+    delete drafts[c.id];
+    if (next) at = next.id;
+    app.render();
     scrollTo(0, 0);
   };
   const spark = app.weeks(c.id).slice(-5, -1).map(w => w.score);

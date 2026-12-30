@@ -32,7 +32,7 @@ const amount = x => (x.unit === 'm' ? `${n1(x.reps / 1000)} km` : x.unit === 're
 export function sessionDialog(app, ctx, ses) {
   const { done: d, activity: a } = ses;
   const [word] = STATUS[ses.status];
-  const confirm = answer => { box.close(); app.save(st => st.setKey('confirms', ses.id, answer)); };
+  const confirm = async answer => { if (await app.save(st => st.setKey('confirms', ses.id, answer))) box.close(); };
   const box = modal(ses.title,
     h('p', { class: 'muted' }, `${fmtDay(ses.date)} · ${word}${ses.status === 'moved' || ses.status === 'late' ? ` on ${fmtDay(d.date)}` : ''}`),
     ses.status === 'likely' && h('div', { class: 'banner amber' }, icon('ask'), h('div', { class: 'stack-s' }, h('span', null, `Not ticked off in Superset, but a ${Math.round(a.minutes)} min ${activityKind(a) === 'run' ? 'run' : 'strength session'} was recorded that day.`), h('div', { class: 'row' }, btn('Count it as done', () => confirm('yes'), { kind: 'primary' }), btn('Not this session', () => confirm('no'))))),
@@ -69,10 +69,9 @@ export function whatChanged(app, ctx, withWins = true) {
 
 export function addNote(app, id) {
   const text = h('textarea', { class: 'serif', required: true });
-  const box = modal('Add a private note', field('Only you can see this', text), h('div', { class: 'row' }, btn('Save note', () => {
+  const box = modal('Add a private note', field('Only you can see this', text), h('div', { class: 'row' }, btn('Save note', async () => {
     if (!text.value.trim()) return text.focus();
-    box.close(); toast('Note saved');
-    app.save(st => st.addRow('notes', { client_id: id, date: app.db.today, text: text.value.trim() }));
+    if (await app.save(st => st.addRow('notes', { client_id: id, date: app.db.today, text: text.value.trim() }), 'Note saved')) box.close();
   }, { kind: 'primary' })));
   text.focus();
 }
@@ -86,7 +85,7 @@ export function quickAdd(app, id, mode = 'body') {
   let period = 'day', pasteKind = 'body';
   const holder = h('div', { class: 'stack' });
   const box = modal('Quick add', holder);
-  const finish = (text, fn) => { box.close(); toast(text); app.save(fn); };
+  const finish = async (text, fn) => { if (await app.save(fn, text)) box.close(); };
 
   function draw() {
     const warn = h('p', { class: 'small', role: 'alert' });

@@ -1,7 +1,7 @@
 import { addDays, ago, diffDays, fmt, fmtTime, monday } from '../lib/dates.js';
 import * as M from '../lib/metrics.js';
 import { sparkline } from '../charts.js';
-import { SOURCE, bandChip, btn, card, chip, empty, h, icon, levelChip, modal, select, tipped, toast } from '../ui.js';
+import { SOURCE, bandChip, btn, card, chip, empty, h, icon, levelChip, modal, select, tipped } from '../ui.js';
 import { FORMULA, addNote, coverageLabel, pctText, quickAdd, signed } from './shared.js';
 
 const LETTER = { garmin: 'G', apple_health: 'A', oura: 'O', cronometer: 'C' };
@@ -57,13 +57,13 @@ function attentionCard(app, list) {
 }
 
 function row(app, { c, flags }) {
-  const keep = value => app.save(async st => { for (const f of flags) await st.setKey('flagActions', f.key, value(f)); });
+  const keep = (value, message) => app.save(async st => { for (const f of flags) await st.setKey('flagActions', f.key, value(f)); }, message);
   return h('article', { class: 'att' },
     h('div', { class: 'stack-s' }, h('h3', null, h('a', { href: `#/client/${c.id}` }, c.name)),
       flags.map(f => h('div', { class: 'reason' }, levelChip(f.level), h('div', null, h('strong', null, f.title), h('span', { class: 'muted' }, ` ${f.evidence}`), f.quote && h('blockquote', { class: 'quote' }, f.quote))))),
     h('div', { class: 'acts' },
-      btn('Reviewed', () => { toast(`${c.name} reviewed`); keep(f => ({ reviewed_sig: f.sig, on: app.db.today })); }, { ic: 'check' }),
-      btn('Snooze 3 days', () => { toast(`${c.name} snoozed until ${fmt(addDays(app.db.today, 3))}`); keep(() => ({ snoozed_until: addDays(app.db.today, 3), on: app.db.today })); }),
+      btn('Reviewed', () => keep(f => ({ reviewed_sig: f.sig, on: app.db.today }), `${c.name} reviewed`), { ic: 'check' }),
+      btn('Snooze 3 days', () => keep(() => ({ snoozed_until: addDays(app.db.today, 3), on: app.db.today }), `${c.name} snoozed until ${fmt(addDays(app.db.today, 3))}`)),
       btn('Add note', () => addNote(app, c.id)),
       c.superset_url && h('a', { class: 'btn', href: c.superset_url, target: '_blank', rel: 'noopener noreferrer' }, 'Open in Superset')));
 }

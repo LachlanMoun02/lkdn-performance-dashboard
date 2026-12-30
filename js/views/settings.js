@@ -7,7 +7,7 @@ const TYPES = ['Online', 'In-person', 'Hybrid'], GOALS = [['', 'Not set'], ['cut
 const STATES = [['normal', 'Normal'], ['loading', 'Loading'], ['empty', 'No clients'], ['error', 'Can’t connect'], ['stale', 'Data 30 hours old'], ['very-stale', 'Data 60 hours old']];
 
 export function settings(app) {
-  return h('div', { class: 'stack' }, h('h1', null, 'Settings'), details(app), manual(app), thresholds(app), coverage(app), exports(app), preview(app));
+  return h('div', { class: 'stack' }, h('h1', null, 'Settings'), details(app), manual(app), thresholds(app), coverage(app), exports(app), app.demo ? preview(app) : account(app));
 }
 
 function details(app) {
@@ -33,8 +33,7 @@ function details(app) {
     patch.goal_unit = patch.goal_metric === 'weight' || patch.goal_metric?.startsWith('lift:') ? 'kg' : null;
     patch.starts = { ...o.starts };
     for (const [id, el] of Object.entries(starts)) { const p = programs.find(x => x.id === id); if (el.value && el.value !== p.start_on) patch.starts[id] = el.value; }
-    toast('Client details saved');
-    app.save(st => st.patchClient(who, patch));
+    app.save(st => st.patchClient(who, patch), 'Client details saved');
   };
   return card('Client details', 'Superset doesn’t supply these, so you keep them here. The nightly refresh never changes them.', h('form', { class: 'stack', onsubmit: e => { e.preventDefault(); save(); } },
     h('div', { class: 'form' }, field('Client', select(people.map(c => [c.id, c.name]), who, v => { who = v; app.render(); }))),
@@ -49,7 +48,7 @@ function details(app) {
 
 function remove(app, id) {
   const c = app.db.clients.find(x => x.id === id), check = h('input', { autocomplete: 'off' });
-  const go = btn('Delete permanently', () => { box.close(); who = null; toast(`${c.name} deleted from the dashboard`); app.save(st => st.deleteClient(id)); }, { kind: 'danger', disabled: true });
+  const go = btn('Delete permanently', async () => { if (await app.save(st => st.deleteClient(id), `${c.name} deleted from the dashboard`)) box.close(); }, { kind: 'danger', disabled: true });
   check.addEventListener('input', () => { go.disabled = check.value.trim() !== c.name; });
   const box = modal(`Delete ${c.name}?`, h('p', { class: 'serif' }, 'This removes their synced data, your notes, actions, targets and entries from this dashboard. It can’t be undone. Superset isn’t touched.'), field(`Type ${c.name} to confirm`, check), h('div', { class: 'row' }, btn('Keep client', () => box.close()), go));
 }
@@ -60,8 +59,8 @@ function manual(app) {
     e.preventDefault();
     const id = `manual-${crypto.randomUUID()}`, label = name.value.trim();
     if (!label) return;
-    toast(`${label} added`); who = id;
-    app.save(async st => { await st.addRow('clients', { id, name: label, status: 'manual', is_self: false, joined_on: app.db.today }); await st.patchClient(id, { type: type.value }); });
+    who = id;
+    app.save(async st => { await st.addRow('clients', { id, name: label, status: 'manual', is_self: false, joined_on: app.db.today }); await st.patchClient(id, { type: type.value }); }, `${label} added`);
   } }, field('Name', name), field('Client type', type), h('button', { class: 'btn', type: 'submit' }, 'Add client')));
 }
 
@@ -76,12 +75,11 @@ function thresholds(app) {
     }
     if (next.w_training + next.w_nutrition + next.w_habits <= 0) return toast('At least one weight must be above 0');
     if (next.green_from <= next.amber_from) return toast('On track must start higher than Watch');
-    toast('Thresholds saved');
-    app.save(async st => { for (const [k, v] of Object.entries(next)) await st.setKey('settings', k, v === DEFAULTS[k] ? null : v); });
+    app.save(async st => { for (const [k, v] of Object.entries(next)) if (v !== s[k]) await st.setKey('settings', k, v === DEFAULTS[k] ? null : v); }, 'Thresholds saved');
   };
   return card('Thresholds', 'Starting points based on coaching judgement, not published cut-offs. Changes apply to past weeks too.', h('form', { class: 'stack', onsubmit: e => { e.preventDefault(); save(); } },
     SETTINGS.map(([group, rows]) => h('fieldset', { class: 'stack-s' }, h('legend', null, h('h3', null, group)), h('div', { class: 'form' }, rows.map(([k, , unit, label]) => field(`${label} (${unit})`, inputs[k] = h('input', { type: 'text', inputmode: 'decimal', value: s[k] })))))),
-    h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, 'Save thresholds'), btn('Restore defaults', () => { toast('Defaults restored'); app.save(async st => { for (const k of Object.keys(DEFAULTS)) await st.setKey('settings', k, null); }); }))));
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, 'Save thresholds'), btn('Restore defaults', () => app.save(async st => { for (const k of Object.keys(DEFAULTS)) if (s[k] !== DEFAULTS[k]) await st.setKey('settings', k, null); }, 'Defaults restored')))));
 }
 
 function coverage(app) {
@@ -113,7 +111,11 @@ function exports(app) {
     btn('Download everything (JSON)', () => save(`lkdn-everything-${app.db.today}.json`, 'application/json', JSON.stringify(app.db, null, 2)))));
 }
 
+function account(app) {
+  return card('This device', null, h('div', null, btn('Sign out', () => app.signOut())));
+}
+
 function preview(app) {
-  return card('Preview controls', 'Only in this fake-data version. Removed in Phase 2.', h('div', { class: 'form' }, field('Show the dashboard as', select(STATES, app.preview, v => { app.setPreview(v); if (v !== 'normal') app.go('overview'); })),
+  return card('Preview controls', 'Only in the fake-data version.', h('div', { class: 'form' }, field('Show the dashboard as', select(STATES, app.preview, v => { app.setPreview(v); if (v !== 'normal') app.go('overview'); })),
     btn('Reset the fake data', () => app.save(st => st.resetDemo()), { kind: 'danger' })), app.preview !== 'normal' && h('p', null, chip('A preview state is on', 'amber', 'clock')));
 }

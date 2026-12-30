@@ -28,7 +28,7 @@ export function clientContext(db, id, settings = DEFAULTS, today) {
     targets: by(db.targets, id).sort((a, b) => (a.start_on < b.start_on ? -1 : 1)),
     body: by(db.body, id).sort((a, b) => (a.date < b.date ? -1 : 1)),
     checkins: by(db.checkins, id).sort((a, b) => (a.due_on < b.due_on ? 1 : -1)),
-    connections: by(db.connections, id),
+    connections: by(db.connections, id).sort((a, b) => a.source.localeCompare(b.source)),
     confirms: db.confirms ?? {},
   };
   Object.assign(ctx, matchSessions(ctx, planned));

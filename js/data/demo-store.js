@@ -1,33 +1,18 @@
-// The only place that loads or saves. Phase 1: fake clients plus this browser's storage.
-// Phase 2 replaces the two marked functions with Supabase calls; nothing else changes.
+// Fake clients plus this browser's storage. Opened with ?demo in the address. Same functions as live-store.js.
 import { sydneyToday } from '../lib/dates.js';
 import { DEFAULTS } from '../lib/settings.js';
+import { combine, withStarts } from './combine.js';
 import { demoData } from './demo.js';
 
 const KEY = 'lkdnpd.demo.v1'; // unique prefix, so other dashboards on the same address are never touched
 const EMPTY = { settings: {}, clientSettings: {}, clients: [], body: [], nutrition: [], nutritionWeeks: [], targets: [], notes: [], actions: [], flagActions: {}, confirms: {}, reviews: {}, prefer: {}, removed: [] };
 let mine = null;
 
-function readMine() { // Phase 2: select from the coach-entered tables
+function readMine() {
   try { return { ...structuredClone(EMPTY), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return structuredClone(EMPTY); }
 }
-function writeMine() { // Phase 2: upsert one row
+function writeMine() {
   localStorage.setItem(KEY, JSON.stringify(mine));
-}
-
-// A synced value and the coach's own for one day: synced shows, unless switched.
-function combine(synced, entered, prefer, kind) {
-  const out = new Map(synced.map(x => [`${x.client_id}|${x.date}`, x]));
-  for (const e of entered) {
-    const k = `${e.client_id}|${e.date}`, s = out.get(k);
-    if (!s) out.set(k, e);
-    else if (kind === 'body') {
-      const useMine = prefer[`${kind}|${k}`] === 'mine';
-      const [top, under] = useMine ? [e, s] : [s, e];
-      out.set(k, { ...under, ...Object.fromEntries(Object.entries(top).filter(([, v]) => v != null)), other: under });
-    } else out.set(k, prefer[`${kind}|${k}`] === 'mine' ? { ...e, other: s } : { ...s, other: e });
-  }
-  return [...out.values()];
 }
 
 export async function load(preview = 'normal') {
@@ -50,7 +35,7 @@ export async function load(preview = 'normal') {
     nutrition: combine(db.nutrition, mine.nutrition, mine.prefer, 'nutrition'),
     nutritionWeeks: mine.nutritionWeeks,
     targets: [...db.targets, ...mine.targets],
-    programs: db.programs.map(p => { const start = clientSettings[p.client_id]?.starts?.[p.id]; return start ? { ...p, start_on: start, start_source: 'coach', problem: null } : p; }),
+    programs: withStarts(db.programs, clientSettings),
     notes: mine.notes, actions: mine.actions, flagActions: mine.flagActions, confirms: mine.confirms, reviews: mine.reviews, prefer: mine.prefer,
     settings: { ...DEFAULTS, ...mine.settings },
   };
@@ -77,3 +62,4 @@ export async function deleteClient(id) {
   writeMine();
 }
 export async function resetDemo() { localStorage.removeItem(KEY); }
+export const demo = true;

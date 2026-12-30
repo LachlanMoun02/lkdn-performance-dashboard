@@ -80,6 +80,10 @@ tr:last-child td{border-bottom:0}td.r,th.r{text-align:right}
 @keyframes sk{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){.skel{animation:none}}
 
+/* Sign-in */
+.signin{min-height:100vh;max-width:460px;align-content:center;padding:20px}.signin .brand{padding:0}.qr{border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff;justify-self:center}
+.secret{display:block;overflow-wrap:anywhere;padding:10px;background:var(--line-soft);border-radius:8px;user-select:all}.error{color:var(--red-deep)}
+
 /* Overview */
 .kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0;overflow:hidden}
 .kpi{padding:16px 18px;border-left:1px solid var(--line-soft);display:grid;gap:2px;align-content:start}.kpi:first-child{border-left:0}
