@@ -31,7 +31,7 @@ a{color:inherit}
 /* Shell */
 .shell{display:grid;grid-template-columns:216px minmax(0,1fr);min-height:100vh}
 .side{background:var(--card);border-right:1px solid var(--line);padding:24px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
-.brand{font:800 26px/1 var(--display);padding:0 12px 20px;letter-spacing:.02em}.brand small{display:block;font:500 12px/1.4 var(--mono);color:var(--ink-small);letter-spacing:0;margin-top:4px}
+.brand{display:flex;align-items:center;gap:12px;font:800 26px/1 var(--display);padding:0 12px 20px;letter-spacing:.02em}.brand img{display:block;flex:none;border-radius:9px}.brand small{display:block;font:500 12px/1.4 var(--mono);color:var(--ink-small);letter-spacing:0;margin-top:4px}
 .nav a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:8px;text-decoration:none;color:var(--ink-med)}
 .nav a:hover{background:var(--line-soft)}.nav a[aria-current]{background:var(--ink);color:#fff}
 .nav svg,.btn svg,.chip svg{width:18px;height:18px;flex:none}.chip svg{width:13px;height:13px}

@@ -33,6 +33,7 @@ export const info = text => h('button', { type: 'button', class: 'info', 'data-t
 // Keeps the info button on the same line as the last word.
 export const tipped = (label, tip) => { if (!tip) return label; const words = label.split(' '), last = words.pop(); return [words.length ? `${words.join(' ')} ` : '', h('span', { class: 'keep' }, last, info(tip))]; };
 export const card = (title, tip, ...kids) => h('section', { class: 'card' }, title && h('header', null, h('h2', null, tipped(title, tip))), ...kids);
+export const brand = () => h('div', { class: 'brand' }, h('img', { src: 'assets/logo.svg', alt: '', width: 44, height: 44 }), h('div', null, 'LKDN', h('small', null, 'Performance')));
 export const empty = text => h('p', { class: 'empty' }, text);
 export const field = (label, control) => h('label', { class: 'field' }, label, control);
 export const select = (options, value, onchange) => h('select', { onchange: e => onchange?.(e.target.value) }, options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return h('option', { value: v, selected: v === value }, l); }));

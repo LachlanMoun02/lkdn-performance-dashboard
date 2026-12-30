@@ -1,5 +1,5 @@
 // Sign-in, two-factor setup and two-factor code. Nothing typed here is stored by the dashboard.
-import { btn, field, h } from '../ui.js';
+import { brand, btn, field, h } from '../ui.js';
 
 const plain = e => {
   const m = String(e?.message ?? e);
@@ -20,7 +20,7 @@ export function signInView(auth, store, next) {
       try { await run(); await next(); } catch (err) { alert.textContent = plain(err); go.disabled = false; }
     }];
   };
-  const frame = (title, ...kids) => h('main', { id: 'main', class: 'signin' }, h('section', { class: 'card stack' }, h('div', { class: 'brand' }, 'LKDN', h('small', null, 'Performance')), h('h1', null, title), ...kids));
+  const frame = (title, ...kids) => h('main', { id: 'main', class: 'signin' }, h('section', { class: 'card stack' }, brand(), h('h1', null, title), ...kids));
 
   if (auth.step === 'password') {
     const email = h('input', { type: 'email', autocomplete: 'username', required: true }), pass = h('input', { type: 'password', autocomplete: 'current-password', required: true });

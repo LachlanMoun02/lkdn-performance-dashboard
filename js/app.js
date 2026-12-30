@@ -1,7 +1,7 @@
 import { clientContext, last7, weeklyScores } from './lib/metrics.js';
 import { clientFlags, clientWins, isOpen } from './lib/flags.js';
 import { fmtTime } from './lib/dates.js';
-import { h, icon, btn, startTips, toast } from './ui.js';
+import { h, icon, btn, brand, startTips, toast } from './ui.js';
 import { overview } from './views/overview.js';
 import { clientPage } from './views/client.js';
 import { review } from './views/review.js';
@@ -93,7 +93,7 @@ function render() {
     content = h('section', { class: 'card state' }, h('h2', null, 'This screen hit a problem'), h('p', { class: 'serif' }, 'The rest of the dashboard still works.'), h('a', { class: 'btn', href: '#/overview' }, 'Back to Overview'));
   }
   document.getElementById('app').replaceChildren(h('div', { class: 'shell' },
-    h('aside', { class: 'side' }, h('div', { class: 'brand' }, 'LKDN', h('small', null, 'Performance')),
+    h('aside', { class: 'side' }, brand(),
       h('nav', { class: 'nav', 'aria-label': 'Main' }, NAV.map(([k, label, ic]) => h('a', { href: `#/${k}`, 'aria-current': k === on ? 'page' : null }, icon(ic), label)))),
     h('main', { id: 'main', tabindex: -1 }, store.demo && h('p', { class: 'ribbon' }, 'Preview with fake clients. Nothing here is real, and changes stay in this browser.'), ...[content].flat().filter(Boolean))));
   const tabs = document.querySelector('.tabs');
