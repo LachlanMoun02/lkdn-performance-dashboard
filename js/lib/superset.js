@@ -50,16 +50,24 @@ function habitRow(h, cid, start) {
   };
 }
 
+// Superset also has trialing clients, who train like active ones, and archived ones, who leave the dashboard.
+export const statusOf = row => (/archiv|inactive/i.test(row.status) ? 'archived' : row.status === 'trialing' ? 'active' : row.status);
+// What the nightly job has to read for one active client.
+export const neededFor = row => [...NEEDED, ...(row.shares_wearable ? ['get_client_recovery'] : [])];
+
 // `raw` is { tool: [{ data, input }] } for one client, oldest response first. `row` is their entry in list_clients.
 export function convertClient(row, raw, today, { habitStarts = {} } = {}) {
   const cid = String(row.client_id), warnings = [];
   const out = {
-    client: { id: cid, name: plainText(row.name), status: row.status, joined_on: row.joined_on, superset_url: /^https:\/\/www\.supersetapp\.com\//.test(row.url ?? '') ? row.url : null, injury: null, experience: null, goal_text: null },
+    client: { id: cid, name: plainText(row.name), status: statusOf(row), joined_on: row.joined_on ?? null, superset_url: /^https:\/\/www\.supersetapp\.com\//.test(row.url ?? '') ? row.url : null, injury: null, experience: null, goal_text: null },
   };
-  if (!cid || !out.client.name || !isDate(row.joined_on)) throw new Error('client entry is incomplete');
-  if (row.status !== 'active') return { ...out, warnings };
-  const need = [...NEEDED, ...(row.shares_wearable ? ['get_client_recovery'] : [])].filter(t => !raw[t]?.length);
+  if (!cid || !out.client.name) throw new Error('client entry is incomplete');
+  if (out.client.status === 'archived') return { ...out, warnings };
+  if (!isDate(row.joined_on)) throw new Error('client entry is incomplete');
+  if (out.client.status !== 'active') return { ...out, warnings };
+  const need = neededFor(row).filter(t => !raw[t]?.length);
   if (need.length) throw new Error(`missing ${need.join(', ')}`);
+  if ([...raw.get_client_habits, ...raw.get_client_recovery ?? []].some(x => x.data.by && x.data.by !== 'day')) throw new Error('daily data came back as weekly');
   const latest = t => raw[t].at(-1).data;
   const within = (v, lo, hi, what) => { // out-of-range readings are dropped, not clipped
     if (v == null) return null;

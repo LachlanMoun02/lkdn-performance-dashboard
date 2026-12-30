@@ -153,7 +153,12 @@ begin
   if op = 'start' then
     update public.sync_runs set status = 'failed', finished_at = now() where status = 'running' and started_at < now() - interval '3 hours';
     insert into public.sync_runs (status) values ('running') returning id into run;
-    return jsonb_build_object('run', run);
+    -- Your thresholds, start dates and confirmed sessions, so the job counts flags the way the dashboard does. No names, no health data.
+    return jsonb_build_object('run', run, 'config', jsonb_build_object(
+      'settings', (select coalesce(jsonb_object_agg(key, value), '{}') from public.app_settings where jsonb_typeof(value) = 'number'),
+      'starts', (select coalesce(jsonb_object_agg(client_id, data -> 'starts'), '{}') from public.client_settings where data ? 'starts'),
+      'confirms', (select coalesce(jsonb_object_agg(key, value), '{}') from public.confirms),
+      'habits', (select coalesce(jsonb_object_agg(id, start_on), '{}') from public.habits)));
   elsif op = 'finish' then
     update public.sync_runs set status = p ->> 'status', finished_at = now(), clients = (p ->> 'clients')::int, errors = coalesce(p -> 'errors', '[]')
     where id = (p ->> 'run')::uuid and status = 'running';
@@ -164,7 +169,11 @@ begin
   end if;
 
   if exists (select 1 from public.removed_clients where client_id = cid) then return jsonb_build_object('skipped', true); end if;
-  foreach part in array array['programs','planned','done','activities','habits','habit_days','readiness','recovery','checkins','connections','body'] loop
+  if p -> 'client' ->> 'status' = 'archived' then -- leaves the dashboard, keeps everything else
+    update public.clients set status = 'archived', updated_at = now() where id = cid;
+    return case when found then jsonb_build_object('client', 1) else jsonb_build_object('skipped', true) end;
+  end if;
+  foreach part in array array['programs','planned','done','activities','habits','habit_days','readiness','recovery','checkins','connections','body','flags'] loop
     if exists (select 1 from jsonb_array_elements(coalesce(p -> part, '[]')) r where r ->> 'client_id' is distinct from cid) then raise exception 'a row belongs to another client'; end if;
   end loop;
 
@@ -221,7 +230,20 @@ begin
     out := out || jsonb_build_object(part, n);
   end loop;
   select count(*) into n from public.body_metrics where client_id = cid and source = 'superset';
-  return out || jsonb_build_object('client', 1, 'body_metrics', n);
+  out := out || jsonb_build_object('client', 1, 'body_metrics', n);
+
+  -- Red flags: when each one first appeared and cleared. Returns how many are new. No quotes or notes are kept here.
+  if p -> 'flags' is not null then
+    update public.flag_history set cleared_on = today where client_id = cid and cleared_on is null and key not in (select r ->> 'key' from jsonb_array_elements(p -> 'flags') r);
+    update public.flag_history set last_seen = today where client_id = cid and cleared_on is null;
+    insert into public.flag_history (key, client_id, type, level, title, first_seen, last_seen)
+    select r ->> 'key', cid, r ->> 'type', r ->> 'level', r ->> 'title', today, today from jsonb_array_elements(p -> 'flags') r
+    where not exists (select 1 from public.flag_history h where h.client_id = cid and h.key = r ->> 'key' and h.cleared_on is null);
+    get diagnostics n = row_count;
+    if exists (select 1 from public.clients where id = cid and is_self) then n := 0; end if;
+    out := out || jsonb_build_object('new_red', n);
+  end if;
+  return out;
 end $$;
 revoke all on function public.ingest(text, jsonb) from public, anon, authenticated;
 grant execute on function public.ingest(text, jsonb) to service_role;

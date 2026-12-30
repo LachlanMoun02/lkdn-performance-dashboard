@@ -80,3 +80,43 @@ test('setting a start date moves the sessions and brings the program back in', (
   assert.equal(r.programs[0].problem, null);
   assert.deepEqual(r.planned.map(s => [s.id, s.date]).sort(), [['a', '2026-08-05'], ['b', '2026-07-15']]);
 });
+
+// ---- The nightly job
+import { redFlags } from '../ops/load.mjs';
+import { todo } from '../ops/nightly.mjs';
+import { READ_ONLY, supersetTool } from '../ops/superset-tools.mjs';
+
+const read = (tool, tool_input, data) => ({ tool, tool_input, data }), mine = d => ({ client: { client_id: 1 }, ...d });
+test('the job asks for the client list, then exactly what is missing', () => {
+  assert.deepEqual(todo([], today), [{ tool: 'list_clients', input: { limit: 200, include_archived: true } }]);
+  const roster = read('list_clients', {}, { clients: [row, { client_id: 2, name: 'Invited Emu', status: 'invited' }, { client_id: 3, name: 'Old Quokka', status: 'archived_client' }] });
+  const first = todo([roster], today);
+  assert.equal(first.length, 7); assert.ok(first.every(r => r.input.client_id === 1 && READ_ONLY.has(r.tool)));
+  const got = first.map(r => read(r.tool, r.input, mine(r.tool === 'get_client_workouts' ? { workouts: [], next_before: '2026-07-01' } : {})));
+  assert.deepEqual(todo([roster, ...got], today).map(r => [r.tool, r.input.before]), [['get_client_workouts', '2026-07-01']]);
+  got.push(read('get_client_workouts', { client_id: 1, before: '2026-07-01' }, mine({ workouts: [] })));
+  assert.deepEqual(todo([roster, ...got], today), []);
+  assert.equal(todo([roster, ...got.slice(1)], today).length, 1);
+});
+test('red flags use your settings, and never carry the client’s words', () => {
+  const c = convertClient(row, raw(), today), f = redFlags(c, {}, today);
+  assert.deepEqual(f.map(x => [x.type, x.level]), [['pain', 'red']]);
+  assert.ok(!JSON.stringify(f).includes('trained as normal'));
+  assert.deepEqual(redFlags(c, {}, today), f);
+  c.checkins[0].answers[1].answer = 'Sharp this time';
+  assert.notEqual(redFlags(c, {}, today)[0].key, f[0].key);
+  const silent = { ...c, done: [], activities: [], habit_days: [], readiness: [], checkins: [] };
+  assert.deepEqual(redFlags(silent, {}, today).map(x => x.type), ['quiet']);
+  assert.deepEqual(redFlags(silent, { settings: { quiet_days: 30 } }, today), []);
+});
+test('archived clients leave and trialing clients count as active', () => {
+  assert.equal(convertClient({ client_id: 3, name: 'Old Quokka', status: 'archived_client' }, {}, today).client.status, 'archived');
+  assert.equal(convertClient({ ...row, status: 'trialing' }, raw(), today).client.status, 'active');
+});
+test('in the cloud every connector tool must be on the read-only list', () => {
+  assert.equal(supersetTool('mcp__claude_ai_Superset__add_client', null, false), 'add_client');
+  assert.equal(supersetTool('mcp__1234__add_client', { name: 'Superset' }, false), 'add_client');
+  assert.equal(supersetTool('mcp__other__send', null, false), null);
+  assert.equal(supersetTool('mcp__other__send', null, true), 'send');
+  assert.equal(supersetTool('Bash', null, true), null);
+});

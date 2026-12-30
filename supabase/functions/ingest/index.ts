@@ -1,4 +1,4 @@
-// The only way synced data gets into the database. Holds no client data and returns only counts.
+// The only way synced data gets into the database. Returns only counts and your own thresholds and dates.
 // Callers need INGEST_TOKEN, which can do nothing except call this function.
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const secretKeys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');

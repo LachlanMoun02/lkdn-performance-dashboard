@@ -4,10 +4,13 @@ export const READ_ONLY = new Set([
   'get_client_workouts', 'get_client_exercise_history', 'get_client_max_lifts', 'get_client_habits', 'get_client_recovery', 'get_client_checkins',
   'get_client_sessions', 'list_upcoming_sessions',
 ]);
-// The connector is named by ID on this Mac and by name in the cloud.
-export function supersetTool(name) {
+// A fixed path, so the hook and the scripts always agree on it. Outside the repo on purpose.
+export const RAW_DIR = process.env.LKDN_RAW_DIR || '/tmp/lkdn-raw';
+// The connector is named by ID on this Mac and by name in the cloud. The nightly job has no other connector,
+// so in the cloud every connector tool is treated as Superset and has to be on the list above.
+export function supersetTool(name, server, cloud = process.env.CLAUDE_CODE_REMOTE === 'true') {
   const m = String(name ?? '').match(/^mcp__(.+?)__(.+)$/);
-  return m && (/superset/i.test(m[1]) || m[1] === 'a25e0262-cd40-4efb-9c6e-7d9af8b86f49') ? m[2] : null;
+  return m && (cloud || /superset/i.test(`${m[1]} ${server?.name ?? ''}`) || m[1] === 'a25e0262-cd40-4efb-9c6e-7d9af8b86f49') ? m[2] : null;
 }
 export async function hookInput() {
   let s = '';
