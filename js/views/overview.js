@@ -41,7 +41,7 @@ const rank = flags => flags.reduce((a, f) => a + (f.type === 'pain' ? 1000 : f.l
 
 function refreshHelp() {
   modal('Refresh the data', h('p', { class: 'serif' }, 'Data refreshes itself every night at 11:23 pm. To refresh sooner:'),
-    h('ol', { class: 'stack-s serif' }, ['Open claude.ai/code/routines.', 'Choose the LKDN nightly refresh.', 'Press Run now, then wait for it to finish.', 'Reload this page.'].map((x, i) => h('li', null, `${i + 1}. ${x}`))), h('p', { class: 'small muted' }, 'This starts working in Phase 4.'));
+    h('ol', { class: 'stack-s serif' }, ['Open claude.ai/code/routines.', 'Choose the LKDN nightly refresh.', 'Press Run now, then wait for it to finish.', 'Reload this page.'].map((x, i) => h('li', null, `${i + 1}. ${x}`))));
 }
 
 function attentionCard(app, list) {

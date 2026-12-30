@@ -10,6 +10,7 @@ node_modules/
 *.xlsx
 *.pdf
 *.png
+!/assets/logo-180.png
 *.jpg
 *.jpeg
 *.heic

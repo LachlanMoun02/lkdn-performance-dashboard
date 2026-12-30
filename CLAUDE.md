@@ -25,12 +25,14 @@ Static site, no framework, no build step. Google Fonts is the only outside asset
 - Synced rows and coach rows share `body_metrics`, `nutrition_days` and `nutrition_targets`, told apart by `source`. The browser can only write `source = 'coach'`.
 - `assets/logo.svg` the logo, used in the sidebar, sign-in and browser tab. `logo-180.png` is the same mark for the phone home screen.
 - `js/ui.js`, `js/charts.js`, `js/views/` the interface.
-- `ops/` the refresh. Hooks in `.claude/settings.json` run `guard-superset.mjs` (blocks every Superset tool not on the read-only list) and `save-raw.mjs` (saves each response unchanged outside the repo). `load.mjs` converts and sends them; `--dry` only counts. Never retype a client's number.
+- `ops/` the nightly refresh. `nightly-prompt.md` is what the scheduled cloud task follows. `nightly.mjs` runs its steps: `start`, `todo` (what is left to read), `save`. `load.mjs` converts and sends. Hooks in `.claude/settings.json` run `guard-superset.mjs` (blocks every Superset tool not on the read-only list) and `save-raw.mjs` (saves each response unchanged in `/tmp/lkdn-raw`). Never retype a client's number.
+- In the cloud the token isn't in the session: a network secret adds the `x-ingest-token` header on the way out. On this Mac it's in the Keychain as `lkdn-ingest`.
 - `supabase/functions/ingest/` the only way synced data gets in. It checks `INGEST_TOKEN`, then calls `public.ingest` in `setup.sql`, which saves one client at a time, all or nothing.
 
 ## Commands
 - `npm test` runs the engine tests.
 - `npm run dev` previews at http://localhost:4173
+- Pushing to `main` publishes the site: GitHub Pages serves the repo root.
 
 ## Known traps
 - Superset gives a program's assigned date, not its start date. See `resolvePrograms`. The coach's own start dates are applied in the browser by `withStarts`, never by the loader.
