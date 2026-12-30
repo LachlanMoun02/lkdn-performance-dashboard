@@ -101,6 +101,8 @@ create table if not exists public.preferences (key text primary key, client_id t
 create table if not exists public.app_settings (key text primary key, value jsonb not null);
 create table if not exists public.removed_clients (client_id text primary key, removed_at timestamptz not null default now()); -- so a deleted client never syncs back
 
+alter table public.habits add column if not exists end_on date; -- set when a habit is removed in Superset, so it stops counting
+
 create index if not exists planned_client on public.sessions_planned (client_id, date);
 create index if not exists done_client on public.sessions_done (client_id, completed_at);
 create index if not exists activities_client on public.activities (client_id, date);
@@ -141,6 +143,89 @@ begin
   create policy coach_remove on public.clients for delete to authenticated using ((select private.is_coach()));
 end $$;
 
+-- ---- The loader. Saves one client in one go: if any part fails, that client keeps their old data.
+-- Only the ingest function can run it. It never touches your notes, settings or typed entries.
+create or replace function public.ingest(op text, p jsonb) returns jsonb language plpgsql set search_path = '' as $$
+declare
+  cid text := p -> 'client' ->> 'id'; today date := (p ->> 'today')::date; run uuid; known boolean; part text; out jsonb := '{}'; n int;
+  rec jsonb := nullif(p -> 'recovery_window', 'null'); hab jsonb := nullif(p -> 'habit_window', 'null');
+begin
+  if op = 'start' then
+    update public.sync_runs set status = 'failed', finished_at = now() where status = 'running' and started_at < now() - interval '3 hours';
+    insert into public.sync_runs (status) values ('running') returning id into run;
+    return jsonb_build_object('run', run);
+  elsif op = 'finish' then
+    update public.sync_runs set status = p ->> 'status', finished_at = now(), clients = (p ->> 'clients')::int, errors = coalesce(p -> 'errors', '[]')
+    where id = (p ->> 'run')::uuid and status = 'running';
+    get diagnostics n = row_count;
+    if n = 0 then raise exception 'no such run'; end if;
+    return jsonb_build_object('saved', true);
+  elsif op is distinct from 'client' or cid is null or today is null then raise exception 'bad request';
+  end if;
+
+  if exists (select 1 from public.removed_clients where client_id = cid) then return jsonb_build_object('skipped', true); end if;
+  foreach part in array array['programs','planned','done','activities','habits','habit_days','readiness','recovery','checkins','connections','body'] loop
+    if exists (select 1 from jsonb_array_elements(coalesce(p -> part, '[]')) r where r ->> 'client_id' is distinct from cid) then raise exception 'a row belongs to another client'; end if;
+  end loop;
+
+  known := exists (select 1 from public.clients where id = cid);
+  insert into public.clients (id, name, status, is_self, joined_on, superset_url, injury, experience, goal_text)
+  select cid, c.name, c.status, coalesce(c.is_self, false), c.joined_on, c.superset_url, c.injury, c.experience, c.goal_text from jsonb_populate_record(null::public.clients, p -> 'client') c
+  on conflict (id) do update set name = excluded.name, status = excluded.status, joined_on = excluded.joined_on, superset_url = excluded.superset_url,
+    is_self = public.clients.is_self or excluded.is_self, injury = excluded.injury, experience = excluded.experience, goal_text = excluded.goal_text, updated_at = now();
+  if p -> 'programs' is null then return jsonb_build_object('client', 1); end if; -- invited: nothing else to save yet
+
+  insert into public.programs select * from jsonb_populate_recordset(null::public.programs, p -> 'programs')
+  on conflict (id) do update set name = excluded.name, kind = excluded.kind, assigned_on = excluded.assigned_on, start_on = excluded.start_on, start_source = excluded.start_source, problem = excluded.problem;
+  -- A program taken away keeps its past sessions and loses its future ones.
+  delete from public.sessions_planned where client_id = cid and (date >= today or program_id in (select r ->> 'id' from jsonb_array_elements(p -> 'programs') r));
+  insert into public.sessions_planned select * from jsonb_populate_recordset(null::public.sessions_planned, p -> 'planned');
+  delete from public.programs g where g.client_id = cid and g.id not in (select r ->> 'id' from jsonb_array_elements(p -> 'programs') r)
+    and not exists (select 1 from public.sessions_planned s where s.program_id = g.id);
+
+  delete from public.sessions_done where client_id = cid and (completed_at at time zone 'Australia/Sydney')::date >= (p ->> 'done_from')::date
+    and id not in (select r ->> 'id' from jsonb_array_elements(p -> 'done') r);
+  insert into public.sessions_done select * from jsonb_populate_recordset(null::public.sessions_done, p -> 'done')
+  on conflict (id) do update set planned_id = coalesce(excluded.planned_id, public.sessions_done.planned_id), title = excluded.title, kind = excluded.kind,
+    duration_min = excluded.duration_min, difficulty = excluded.difficulty, comment = excluded.comment, exercises = excluded.exercises;
+
+  if rec is not null then
+    delete from public.activities where client_id = cid and date between (rec ->> 'from')::date and (rec ->> 'to')::date;
+    delete from public.recovery_days where client_id = cid and source <> 'superset' and date between (rec ->> 'from')::date and (rec ->> 'to')::date;
+  else update public.connections set status = 'not_shared' where client_id = cid;
+  end if;
+  delete from public.recovery_days where client_id = cid and source = 'superset' and date between (hab ->> 'from')::date and (hab ->> 'to')::date;
+  insert into public.activities select * from jsonb_populate_recordset(null::public.activities, p -> 'activities');
+  insert into public.recovery_days select * from jsonb_populate_recordset(null::public.recovery_days, p -> 'recovery');
+  insert into public.connections select * from jsonb_populate_recordset(null::public.connections, p -> 'connections')
+  on conflict (client_id, source) do update set label = excluded.label, status = excluded.status, last_data_on = greatest(public.connections.last_data_on, excluded.last_data_on);
+
+  -- A habit's start date is set once. On a client already here, a new habit starts the day it is first seen.
+  insert into public.habits (id, client_id, title, goal_value, goal_unit, start_on, weekdays, times_per_week)
+  select h.id, h.client_id, h.title, h.goal_value, h.goal_unit, case when known then today else h.start_on end, h.weekdays, h.times_per_week
+  from jsonb_populate_recordset(null::public.habits, p -> 'habits') h
+  on conflict (id) do update set title = excluded.title, goal_value = excluded.goal_value, goal_unit = excluded.goal_unit, weekdays = excluded.weekdays, times_per_week = excluded.times_per_week, end_on = null;
+  update public.habits set end_on = today where client_id = cid and end_on is null and id not in (select r ->> 'id' from jsonb_array_elements(p -> 'habits') r);
+  delete from public.habit_days where client_id = cid and date between (hab ->> 'from')::date and (hab ->> 'to')::date;
+  insert into public.habit_days select * from jsonb_populate_recordset(null::public.habit_days, p -> 'habit_days');
+
+  insert into public.readiness select * from jsonb_populate_recordset(null::public.readiness, p -> 'readiness') on conflict (client_id, date) do update set score = excluded.score;
+  insert into public.checkins select * from jsonb_populate_recordset(null::public.checkins, p -> 'checkins')
+  on conflict (id) do update set due_on = excluded.due_on, status = excluded.status, submitted_on = excluded.submitted_on, answers = excluded.answers;
+  insert into public.body_metrics (client_id, date, source, weight_kg, waist_cm) select cid, b.date, 'superset', b.weight_kg, b.waist_cm from jsonb_populate_recordset(null::public.body_metrics, p -> 'body') b
+  on conflict (client_id, date, source) do update set weight_kg = excluded.weight_kg, waist_cm = excluded.waist_cm;
+
+  -- Counts of what is now stored, so the job can check nothing went missing.
+  foreach part in array array['programs','sessions_planned','sessions_done','activities','habits','habit_days','readiness','recovery_days','checkins','connections'] loop
+    execute format('select count(*) from public.%I where client_id = $1', part) into n using cid;
+    out := out || jsonb_build_object(part, n);
+  end loop;
+  select count(*) into n from public.body_metrics where client_id = cid and source = 'superset';
+  return out || jsonb_build_object('client', 1, 'body_metrics', n);
+end $$;
+revoke all on function public.ingest(text, jsonb) from public, anon, authenticated;
+grant execute on function public.ingest(text, jsonb) to service_role;
+
 -- ---- Self-check. Acts as each kind of visitor against one temporary row, then removes it.
 create or replace function private.security_check() returns table (check_name text, result text) language plpgsql set search_path = '' as $$
 declare coach uuid := (select id from auth.users order by created_at limit 1); n int; t text; bad int := 0; who record;
@@ -153,6 +238,10 @@ begin
     if pg_catalog.has_table_privilege('anon', 'public.' || t, 'select, insert, update, delete') then bad := bad + 1; end if;
   end loop;
   check_name := 'Signed-out visitors have no access'; result := case when bad = 0 then 'PASS' else 'FAIL' end; return next;
+
+  check_name := 'Only the nightly function can run the loader';
+  result := case when pg_catalog.has_function_privilege('service_role', 'public.ingest(text, jsonb)', 'execute') and not pg_catalog.has_function_privilege('anon', 'public.ingest(text, jsonb)', 'execute')
+    and not pg_catalog.has_function_privilege('authenticated', 'public.ingest(text, jsonb)', 'execute') then 'PASS' else 'FAIL' end; return next;
 
   insert into public.clients (id, name, status) values ('setup-check', 'Setup check', 'active');
   for who in select * from (values
